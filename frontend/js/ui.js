@@ -9,69 +9,96 @@ class UIManager {
         this.toastTimeout = null;
     }
     
-    // 初始化UI元素引用
+    /**
+     * 初始化UI元素引用
+     */
     init() {
         this.elements = {
-            // 屏幕
             loadingScreen: document.getElementById('loading-screen'),
             mainMenu: document.getElementById('main-menu'),
             levelSelect: document.getElementById('level-select'),
             gameScreen: document.getElementById('game-screen'),
-            
-            // 加载
+
             loadingBar: document.querySelector('.loading-bar'),
-            
-            // 游戏UI
+
             scoreValue: document.getElementById('score-value'),
             movesValue: document.getElementById('moves-value'),
             targetText: document.getElementById('target-text'),
             targetProgress: document.getElementById('target-progress'),
             pointsDisplay: document.getElementById('points-display'),
-            
-            // 关卡网格
+
+            timerDisplayBox: document.getElementById('timer-display-box'),
+            timerDisplay: document.getElementById('timer-display'),
+            timerBar: document.getElementById('timer-bar'),
+            highScoreDisplay: document.getElementById('high-score-display'),
+
             levelsGrid: document.getElementById('levels-grid'),
-            
-            // 道具按钮
+
             itemShuffle: document.getElementById('item-shuffle'),
             itemHammer: document.getElementById('item-hammer'),
             itemSwap: document.getElementById('item-swap'),
-            
-            // 进度条
+
             targetBar: document.getElementById('target-bar'),
-            
-            // 弹窗
+
             pauseModal: document.getElementById('pause-modal'),
             resultModal: document.getElementById('result-modal'),
+            challengeResultModal: document.getElementById('challenge-result-modal'),
+            rankingModal: document.getElementById('ranking-modal'),
             confirmModal: document.getElementById('confirm-modal'),
             dailyRewardModal: document.getElementById('daily-reward-modal'),
             shopModal: document.getElementById('shop-modal'),
             skinModal: document.getElementById('skin-modal'),
-            
-            // Toast容器
+
             toastContainer: document.getElementById('toast-container')
         };
-        
+
         this.bindEvents();
         this.subscribeEvents();
     }
     
-    // 订阅事件总线事件
+    /**
+     * 订阅事件总线事件
+     */
     subscribeEvents() {
         eventBus.on(GameEvents.ITEM_UPDATE, (items) => {
             this.updateItemUI({ items });
         });
-        
-        // SKIN_CHANGE toast 由 showSkinModal 调用者显示，此处不重复
+
+        eventBus.on(GameEvents.TIMER_START, (data) => {
+            this.updateTimerDisplay(data.remainingTime, data.totalTime);
+        });
+
+        eventBus.on(GameEvents.TIMER_TICK, (data) => {
+            this.updateTimerDisplay(data.remainingTime, data.totalTime);
+        });
+
+        eventBus.on(GameEvents.CHALLENGE_START, () => {
+            this.updateHighScoreDisplay();
+            this.showTimerUI();
+        });
+
+        eventBus.on(GameEvents.CHALLENGE_END, () => {
+            this.hideTimerUI();
+        });
     }
     
     // 绑定事件
     bindEvents() {
-        // 主菜单按钮
         document.getElementById('btn-start')?.addEventListener('click', () => {
             audioManager.playClick();
             this.showLevelSelect();
         });
-        
+
+        document.getElementById('btn-challenge')?.addEventListener('click', () => {
+            audioManager.playClick();
+            this.startChallengeMode();
+        });
+
+        document.getElementById('btn-ranking')?.addEventListener('click', () => {
+            audioManager.playClick();
+            this.showRankingModal();
+        });
+
         document.getElementById('btn-settings')?.addEventListener('click', () => {
             audioManager.playClick();
             this.toggleSettings();
@@ -216,7 +243,19 @@ class UIManager {
         this.updatePointsDisplay();
     }
     
-    // 显示关卡选择
+    /**
+     * 开始限时挑战模式
+     */
+    startChallengeMode() {
+        gameTimer.stop();
+        this.hideAllScreens();
+        this.showGameScreen();
+        gameEngine.startChallengeMode();
+    }
+
+    /**
+     * 显示关卡选择
+     */
     showLevelSelect() {
         this.hideAllScreens();
         this.elements.levelSelect.classList.remove('hidden');
@@ -226,12 +265,17 @@ class UIManager {
         particleSystem.clear();
     }
     
-    // 显示游戏界面
+    /**
+     * 显示游戏界面
+     * 默认隐藏计时器UI，挑战模式会通过事件重新显示
+     */
     showGameScreen() {
         this.hideAllScreens();
         this.elements.gameScreen.classList.remove('hidden');
         this.elements.gameScreen.classList.add('active');
-        // 重置进度条，避免残留上一局宽度
+
+        this.hideTimerUI();
+
         if (this.elements.targetBar) {
             this.elements.targetBar.style.width = '0%';
         }
@@ -311,21 +355,59 @@ class UIManager {
         return html;
     }
     
-    // 更新游戏UI
+    /**
+     * 更新游戏UI
+     * 根据游戏模式显示不同的内容
+     */
     updateGameUI(game) {
         if (this.elements.scoreValue) {
             this.elements.scoreValue.textContent = game.score.toLocaleString();
         }
-        
+
         if (this.elements.movesValue) {
-            this.elements.movesValue.textContent = game.movesLeft;
+            const movesBox = this.elements.movesValue.closest('.stat-box');
+            if (game.gameMode === GameMode.CHALLENGE) {
+                if (movesBox) movesBox.style.display = 'none';
+            } else {
+                if (movesBox) movesBox.style.display = 'flex';
+                this.elements.movesValue.textContent = game.movesLeft;
+            }
         }
-        
-        this.updateTargetUI(game);
+
+        if (game.gameMode === GameMode.CHALLENGE) {
+            this.hideTargetUI();
+        } else {
+            this.showTargetUI();
+            this.updateTargetUI(game);
+        }
+
         this.updateItemUI(game);
     }
-    
-    // 更新目标UI
+
+    /**
+     * 显示目标UI区域
+     */
+    showTargetUI() {
+        const targetBox = document.querySelector('.target-box');
+        if (targetBox) {
+            targetBox.style.display = 'block';
+        }
+    }
+
+    /**
+     * 隐藏目标UI区域（挑战模式用）
+     */
+    hideTargetUI() {
+        const targetBox = document.querySelector('.target-box');
+        if (targetBox) {
+            targetBox.style.display = 'none';
+        }
+    }
+
+    /**
+     * 更新目标UI
+     * 仅普通关卡模式使用
+     */
     updateTargetUI(game) {
         const levelData = getLevelData(game.currentLevel);
         if (!levelData) return;
@@ -790,15 +872,221 @@ class UIManager {
         this.elements.skinModal?.classList.remove('active');
     }
     
-    // 检查并显示每日登录弹窗
+    /**
+     * 检查并显示每日登录弹窗
+     */
     checkAndShowDailyReward() {
         const info = gameEngine.getDailyRewardInfo();
         if (!info.claimed) {
-            // 延迟显示，让主界面先加载完
             setTimeout(() => {
                 this.showDailyRewardModal();
             }, 500);
         }
+    }
+
+    /**
+     * 更新计时器显示
+     * @param {number} remainingTime - 剩余时间（秒）
+     * @param {number} totalTime - 总时间（秒）
+     */
+    updateTimerDisplay(remainingTime, totalTime) {
+        const timerDisplay = this.elements.timerDisplay;
+        const timerBar = this.elements.timerBar;
+
+        if (timerDisplay) {
+            timerDisplay.textContent = GameTimer.formatTime(remainingTime);
+
+            if (remainingTime <= ChallengeConfig.TIME_URGENT_THRESHOLD) {
+                timerDisplay.classList.add('urgent');
+            } else {
+                timerDisplay.classList.remove('urgent');
+            }
+        }
+
+        if (timerBar) {
+            const percent = (remainingTime / totalTime) * 100;
+            timerBar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+        }
+    }
+
+    /**
+     * 显示计时器UI
+     */
+    showTimerUI() {
+        const timerDisplayBox = this.elements.timerDisplayBox;
+        const timerBar = this.elements.timerBar;
+        const highScoreDisplay = this.elements.highScoreDisplay;
+
+        if (timerDisplayBox) {
+            timerDisplayBox.style.display = 'flex';
+        }
+        if (timerBar) {
+            timerBar.parentElement.style.display = 'block';
+        }
+        if (highScoreDisplay) {
+            highScoreDisplay.style.display = 'block';
+        }
+    }
+
+    /**
+     * 隐藏计时器UI
+     */
+    hideTimerUI() {
+        const timerDisplayBox = this.elements.timerDisplayBox;
+        const timerBar = this.elements.timerBar;
+        const highScoreDisplay = this.elements.highScoreDisplay;
+
+        if (timerDisplayBox) {
+            timerDisplayBox.style.display = 'none';
+        }
+        if (timerBar) {
+            timerBar.parentElement.style.display = 'none';
+        }
+        if (highScoreDisplay) {
+            highScoreDisplay.style.display = 'none';
+        }
+    }
+
+    /**
+     * 更新最高分显示
+     */
+    updateHighScoreDisplay() {
+        const highScoreDisplay = this.elements.highScoreDisplay;
+        if (highScoreDisplay) {
+            const highScore = rankingManager.getHighScore();
+            highScoreDisplay.textContent = `最高分: ${RankingManager.formatNumber(highScore)}`;
+        }
+    }
+
+    /**
+     * 显示限时挑战结果弹窗
+     * @param {number} score - 本次得分
+     * @param {number} rank - 排名
+     * @param {boolean} isNewRecord - 是否新纪录
+     */
+    showChallengeResultModal(score, rank, isNewRecord) {
+        const modal = this.elements.challengeResultModal;
+        if (!modal) return;
+
+        const scoreDisplay = modal.querySelector('.challenge-score');
+        const rankDisplay = modal.querySelector('.challenge-rank');
+        const newRecordBadge = modal.querySelector('.new-record-badge');
+        const highScoreDisplay = modal.querySelector('.challenge-high-score');
+
+        if (scoreDisplay) {
+            scoreDisplay.textContent = RankingManager.formatNumber(score);
+        }
+
+        if (rankDisplay) {
+            rankDisplay.textContent = RankingManager.getRankMedal(rank);
+        }
+
+        if (newRecordBadge) {
+            newRecordBadge.style.display = isNewRecord ? 'block' : 'none';
+        }
+
+        if (highScoreDisplay) {
+            const highScore = rankingManager.getHighScore();
+            highScoreDisplay.textContent = `最高分: ${RankingManager.formatNumber(highScore)}`;
+        }
+
+        this._renderRankingList(modal);
+        this._bindChallengeResultButtons(modal);
+
+        modal.classList.add('active');
+    }
+
+    /**
+     * 渲染排行榜列表
+     * @param {HTMLElement} modal - 弹窗元素
+     * @private
+     */
+    _renderRankingList(modal) {
+        const listContainer = modal.querySelector('.ranking-list');
+        if (!listContainer) return;
+
+        const records = rankingManager.getTopRecords(10);
+
+        if (records.length === 0) {
+            listContainer.innerHTML = '<div class="no-records">暂无记录</div>';
+            return;
+        }
+
+        let html = '';
+        records.forEach((record, index) => {
+            const rank = index + 1;
+            const medal = RankingManager.getRankMedal(rank);
+            const date = RankingManager.formatDate(record.date);
+
+            html += `
+                <div class="ranking-item ${rank <= 3 ? 'top-rank' : ''} rank-${rank}">
+                    <div class="ranking-medal">${medal}</div>
+                    <div class="ranking-score">${RankingManager.formatNumber(record.score)}</div>
+                    <div class="ranking-date">${date}</div>
+                </div>
+            `;
+        });
+
+        listContainer.innerHTML = html;
+    }
+
+    /**
+     * 绑定挑战结果弹窗按钮事件
+     * @param {HTMLElement} modal - 弹窗元素
+     * @private
+     */
+    _bindChallengeResultButtons(modal) {
+        const retryBtn = modal.querySelector('#btn-challenge-retry');
+        const menuBtn = modal.querySelector('#btn-challenge-menu');
+
+        if (retryBtn) {
+            retryBtn.onclick = () => {
+                audioManager.playClick();
+                this.hideChallengeResultModal();
+                this.startChallengeMode();
+            };
+        }
+
+        if (menuBtn) {
+            menuBtn.onclick = () => {
+                audioManager.playClick();
+                this.hideChallengeResultModal();
+                this.showMainMenu();
+            };
+        }
+    }
+
+    /**
+     * 隐藏限时挑战结果弹窗
+     */
+    hideChallengeResultModal() {
+        this.elements.challengeResultModal?.classList.remove('active');
+    }
+
+    /**
+     * 显示排行榜弹窗
+     */
+    showRankingModal() {
+        const modal = this.elements.rankingModal;
+        if (!modal) return;
+
+        this._renderRankingList(modal);
+
+        const closeBtn = modal.querySelector('.modal-close-btn');
+        if (closeBtn) {
+            closeBtn.onclick = () => {
+                this.hideRankingModal();
+            };
+        }
+
+        modal.classList.add('active');
+    }
+
+    /**
+     * 隐藏排行榜弹窗
+     */
+    hideRankingModal() {
+        this.elements.rankingModal?.classList.remove('active');
     }
 }
 

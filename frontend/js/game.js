@@ -8,6 +8,9 @@ class GameEngine {
         this.canvas = null;
         this.ctx = null;
         this.status = GameStatus.IDLE;
+        this.gameMode = GameMode.NORMAL;
+
+        this.challengeStartTime = 0;
         
         // 游戏数据
         this.currentLevel = 1;
@@ -60,26 +63,40 @@ class GameEngine {
         this.handleMouseUp = this.handleMouseUp.bind(this);
     }
     
-    // 初始化游戏
+    /**
+     * 初始化游戏
+     * @param {HTMLCanvasElement} canvas - 游戏画布元素
+     */
     init(canvas) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
-        
-        // 加载玩家进度
+
         this.loadProgress();
-        
-        // 初始化音频
+
         audioManager.init();
-        
-        // PC 端用 mousedown/mousemove/mouseup 处理点击+拖拽
+
         this.canvas.addEventListener('mousedown', this.handleMouseDown);
         this.canvas.addEventListener('mousemove', this.handleMouseMove);
         this.canvas.addEventListener('mouseup', this.handleMouseUp);
-        // 移动端用 touch 事件
         this.canvas.addEventListener('touchstart', this.handleTouch, { passive: false });
-        
-        // 开始游戏循环
+
+        this._subscribeTimerEvents();
+
         this.startGameLoop();
+    }
+
+    /**
+     * 订阅计时器相关事件
+     * 当时间结束时自动结束挑战模式
+     * @private
+     */
+    _subscribeTimerEvents() {
+        eventBus.on(GameEvents.TIMER_END, () => {
+            if (this.gameMode === GameMode.CHALLENGE && 
+                (this.status === GameStatus.PLAYING || this.status === GameStatus.ANIMATING)) {
+                this.endChallengeMode();
+            }
+        });
     }
     
     // 加载玩家进度
@@ -327,23 +344,28 @@ class GameEngine {
         return unlockedNew;
     }
     
-    // 开始关卡
+    /**
+     * 开始普通关卡
+     * 确保从挑战模式切换时完全重置状态
+     * @param {number} levelId - 关卡ID
+     */
     startLevel(levelId) {
         const levelData = getLevelData(levelId);
         if (!levelData) {
             console.error('Level not found:', levelId);
             return;
         }
-        
-        
+
+        this.gameMode = GameMode.NORMAL;
+        gameTimer.stop();
+
         this.currentLevel = levelId;
         this.score = 0;
         this.movesLeft = levelData.maxMoves;
         this.combo = 0;
         this.activeItem = null;
         this.forceSwapFirst = null;
-        
-        // 初始化目标进度
+
         this.targetProgress = {};
         if (levelData.targetType === TargetType.COLLECT) {
             for (const [type, count] of Object.entries(levelData.targetValue)) {
@@ -354,40 +376,30 @@ class GameEngine {
                 this.targetProgress[type] = 0;
             }
         }
-        
-        // 确定棋盘大小
+
         const gridSize = this.getGridSizeForScreen(levelData.gridSize);
-        
-        // 调整棋盘尺寸
         this.adjustBoardSize(gridSize);
-        
-        // 初始化棋盘
+
         boardManager.init(gridSize, levelData);
-        
-        // 调整画布大小
+
         const canvasSize = boardManager.getCanvasSize();
         this.canvas.width = canvasSize;
         this.canvas.height = canvasSize;
-        
-        // 设置游戏特效 overlay 并同步尺寸
+
         const effectsCanvas = document.getElementById('game-effects-canvas');
         if (effectsCanvas) {
             effectsCanvas.width = canvasSize;
             effectsCanvas.height = canvasSize;
             particleSystem.setGameOverlay(effectsCanvas);
         }
-        
-        // 更新UI
+
         uiManager.updateGameUI(this);
-        
-        // 开始游戏
+
         this.status = GameStatus.PLAYING;
-        
-        // 播放音效和背景音乐
+
         audioManager.resume();
         audioManager.startBGM();
-        
-        // 立即渲染一次
+
         this.render();
     }
     
@@ -420,9 +432,105 @@ class GameEngine {
         }
     }
     
+    /**
+     * 开始限时挑战模式
+     * 完全重置所有状态，与普通关卡完全隔离
+     */
+    startChallengeMode() {
+        gameTimer.stop();
+
+        this.gameMode = GameMode.CHALLENGE;
+        this.challengeStartTime = Date.now();
+
+        this.currentLevel = 0;
+        this.score = 0;
+        this.movesLeft = Infinity;
+        this.combo = 0;
+        this.activeItem = null;
+        this.forceSwapFirst = null;
+        this.targetProgress = {};
+
+        const gridSize = this.getGridSizeForScreen(ChallengeConfig.GRID_SIZE);
+        this.adjustBoardSize(gridSize);
+
+        const challengeLevelData = {
+            gridSize: gridSize,
+            maxMoves: Infinity,
+            targetType: TargetType.SCORE,
+            targetValue: { score: Infinity }
+        };
+
+        boardManager.init(gridSize, challengeLevelData);
+
+        const canvasSize = boardManager.getCanvasSize();
+        this.canvas.width = canvasSize;
+        this.canvas.height = canvasSize;
+
+        const effectsCanvas = document.getElementById('game-effects-canvas');
+        if (effectsCanvas) {
+            effectsCanvas.width = canvasSize;
+            effectsCanvas.height = canvasSize;
+            particleSystem.setGameOverlay(effectsCanvas);
+        }
+
+        uiManager.updateGameUI(this);
+
+        this.status = GameStatus.PLAYING;
+
+        audioManager.resume();
+        audioManager.startBGM();
+
+        this.render();
+
+        eventBus.emit(GameEvents.CHALLENGE_START, {
+            duration: ChallengeConfig.DURATION
+        });
+
+        gameTimer.start(ChallengeConfig.DURATION);
+    }
+
+    /**
+     * 结束限时挑战模式
+     * 保存分数并显示排名
+     */
+    endChallengeMode() {
+        this.status = GameStatus.GAME_OVER;
+        gameTimer.stop();
+        audioManager.playFail();
+        audioManager.stopBGM();
+
+        const duration = ChallengeConfig.DURATION;
+        const result = rankingManager.addRecord(this.score, duration);
+
+        eventBus.emit(GameEvents.CHALLENGE_END, {
+            score: this.score,
+            rank: result.rank,
+            isNewRecord: result.isNewRecord
+        });
+
+        setTimeout(() => {
+            uiManager.showChallengeResultModal(
+                this.score,
+                result.rank,
+                result.isNewRecord
+            );
+        }, 500);
+    }
+
+    /**
+     * 重新开始限时挑战
+     */
+    restartChallenge() {
+        this.startChallengeMode();
+    }
+
     // 重新开始当前关卡
     restartLevel() {
-        this.startLevel(this.currentLevel);
+        if (this.gameMode === GameMode.CHALLENGE) {
+            this.restartChallenge();
+        } else {
+            this.startLevel(this.currentLevel);
+        }
     }
     
     // 暂停游戏
@@ -430,6 +538,11 @@ class GameEngine {
         if (this.status === GameStatus.PLAYING) {
             this.status = GameStatus.PAUSED;
             uiManager.showPauseModal();
+
+            if (this.gameMode === GameMode.CHALLENGE) {
+                gameTimer.pause();
+                eventBus.emit(GameEvents.CHALLENGE_PAUSE);
+            }
         }
     }
     
@@ -438,6 +551,11 @@ class GameEngine {
         if (this.status === GameStatus.PAUSED) {
             this.status = GameStatus.PLAYING;
             uiManager.hidePauseModal();
+
+            if (this.gameMode === GameMode.CHALLENGE) {
+                gameTimer.resume();
+                eventBus.emit(GameEvents.CHALLENGE_RESUME);
+            }
         }
     }
     
@@ -760,6 +878,10 @@ class GameEngine {
     
     // 检查游戏状态
     checkGameState() {
+        if (this.gameMode === GameMode.CHALLENGE) {
+            return;
+        }
+
         const levelData = getLevelData(this.currentLevel);
         if (!levelData) return;
         

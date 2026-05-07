@@ -132,7 +132,22 @@ const GameEvents = {
     
     // 奖励事件
     DAILY_REWARD_CLAIM: 'reward:daily',
-    POINTS_EXCHANGE: 'reward:exchange'
+    POINTS_EXCHANGE: 'reward:exchange',
+
+    // 计时器事件
+    TIMER_START: 'timer:start',
+    TIMER_TICK: 'timer:tick',
+    TIMER_PAUSE: 'timer:pause',
+    TIMER_RESUME: 'timer:resume',
+    TIMER_STOP: 'timer:stop',
+    TIMER_END: 'timer:end',
+
+    // 限时挑战模式事件
+    CHALLENGE_START: 'challenge:start',
+    CHALLENGE_PAUSE: 'challenge:pause',
+    CHALLENGE_RESUME: 'challenge:resume',
+    CHALLENGE_END: 'challenge:end',
+    CHALLENGE_SCORE_SAVE: 'challenge:score:save'
 };
 
 // 创建全局事件总线实例

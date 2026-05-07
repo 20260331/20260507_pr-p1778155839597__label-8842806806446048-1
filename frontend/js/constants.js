@@ -60,6 +60,12 @@ const TargetType = {
     OBSTACLE: 'obstacle'      // 障碍清除
 };
 
+// 游戏模式
+const GameMode = {
+    NORMAL: 'normal',
+    CHALLENGE: 'challenge'
+};
+
 // 游戏状态
 const GameStatus = {
     IDLE: 'idle',
@@ -68,6 +74,14 @@ const GameStatus = {
     ANIMATING: 'animating',
     GAME_OVER: 'game_over',
     LEVEL_COMPLETE: 'level_complete'
+};
+
+// 限时挑战模式配置
+const ChallengeConfig = {
+    DURATION: 60,
+    GRID_SIZE: 8,
+    HIGH_SCORE_COLOR: '#ffd700',
+    TIME_URGENT_THRESHOLD: 10
 };
 
 // 游戏配置
@@ -251,11 +265,13 @@ if (typeof module !== 'undefined' && module.exports) {
         ObstacleType,
         ItemType,
         TargetType,
+        GameMode,
         GameStatus,
         GameConfig,
         SoundEffects,
         SkinType,
         SkinConfig,
-        RewardConfig
+        RewardConfig,
+        ChallengeConfig
     };
 }

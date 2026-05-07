@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>赛博消消乐 - 单元测试</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: 'Consolas', 'Monaco', monospace;
+            background: #0f1118;
+            color: #e0e0e0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        
+        h1 {
+            color: #00f0ff;
+            margin-bottom: 20px;
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+        }
+        
+        .test-output {
+            background: #1a1d26;
+            border: 1px solid #2a2d36;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            white-space: pre-wrap;
+            font-size: 14px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        
+        .summary {
+            background: #1a1d26;
+            border: 1px solid #2a2d36;
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            gap: 20px;
+        }
+        
+        .stat {
+            padding: 10px 20px;
+            border-radius: 4px;
+        }
+        
+        .stat-passed {
+            background: rgba(0, 255, 136, 0.1);
+            border: 1px solid #00ff88;
+            color: #00ff88;
+        }
+        
+        .stat-failed {
+            background: rgba(255, 0, 128, 0.1);
+            border: 1px solid #ff0080;
+            color: #ff0080;
+        }
+        
+        .stat-total {
+            background: rgba(0, 240, 255, 0.1);
+            border: 1px solid #00f0ff;
+            color: #00f0ff;
+        }
+        
+        .pass { color: #00ff88; }
+        .fail { color: #ff0080; }
+    </style>
+</head>
+<body>
+    <h1>🧪 赛博消消乐 - 单元测试</h1>
+    
+    <div id="output" class="test-output">正在运行测试...</div>
+    
+    <div id="summary" class="summary">
+        <div class="stat stat-total">总计: <span id="total">0</span></div>
+        <div class="stat stat-passed">通过: <span id="passed">0</span></div>
+        <div class="stat stat-failed">失败: <span id="failed">0</span></div>
+    </div>
+    
+    <!-- 加载依赖 -->
+    <script src="../js/constants.js"></script>
+    <script src="../js/event-bus.js"></script>
+    <script src="test-runner.js"></script>
+    
+    <script>
+        // 重定向 console.log 到页面
+        const output = document.getElementById('output');
+        const originalLog = console.log;
+        let logBuffer = '';
+        
+        console.log = function(...args) {
+            const message = args.map(arg => 
+                typeof arg === 'object' ? JSON.stringify(arg, null, 2) : String(arg)
+            ).join(' ');
+            
+            // 添加颜色标记
+            let coloredMessage = message
+                .replace(/✅/g, '<span class="pass">✅</span>')
+                .replace(/❌/g, '<span class="fail">❌</span>');
+            
+            logBuffer += coloredMessage + '\n';
+            output.innerHTML = logBuffer;
+            output.scrollTop = output.scrollHeight;
+            
+            originalLog.apply(console, args);
+        };
+        
+        // 运行测试
+        const runner = new TestRunner();
+        
+        // ==================== 常量测试 ====================
+        runner.describe('常量定义测试', () => {
+            runner.it('应正确定义6种基础方块类型', () => {
+                assert.equal(Object.keys(BlockType).length, 6);
+                assert.ok(BlockType.ENERGY_CORE);
+                assert.ok(BlockType.QUANTUM_CHIP);
+            });
+            
+            runner.it('应正确定义方块颜色映射', () => {
+                assert.equal(BlockColors[BlockType.ENERGY_CORE], '#00f0ff');
+                assert.equal(BlockColors[BlockType.QUANTUM_CHIP], '#d000ff');
+            });
+            
+            runner.it('应正确定义4种特效类型', () => {
+                assert.ok(SpecialType.NONE);
+                assert.ok(SpecialType.LINE_H);
+                assert.ok(SpecialType.MAGIC_CORE);
+            });
+            
+            runner.it('应正确定义皮肤类型', () => {
+                assert.ok(SkinType.DEFAULT);
+                assert.ok(SkinType.NEON_GRADIENT);
+                assert.equal(Object.keys(SkinType).length, 6);
+            });
+            
+            runner.it('应正确定义皮肤配置', () => {
+                assert.ok(SkinConfig[SkinType.DEFAULT]);
+                assert.equal(SkinConfig[SkinType.DEFAULT].unlockLevel, 0);
+                assert.equal(SkinConfig[SkinType.NEON_GRADIENT].unlockStars, 3);
+            });
+        });
+        
+        // ==================== 事件总线测试 ====================
+        runner.describe('事件总线测试', () => {
+            runner.it('应能订阅和发布事件', () => {
+                let received = false;
+                eventBus.on('test:event', () => { received = true; });
+                eventBus.emit('test:event');
+                assert.ok(received);
+                eventBus.clear();
+            });
+            
+            runner.it('应能取消订阅', () => {
+                let count = 0;
+                const handler = () => { count++; };
+                eventBus.on('test:unsub', handler);
+                eventBus.emit('test:unsub');
+                eventBus.off('test:unsub', handler);
+                eventBus.emit('test:unsub');
+                assert.equal(count, 1);
+                eventBus.clear();
+            });
+            
+            runner.it('应支持一次性订阅', () => {
+                let count = 0;
+                eventBus.once('test:once', () => { count++; });
+                eventBus.emit('test:once');
+                eventBus.emit('test:once');
+                assert.equal(count, 1);
+                eventBus.clear();
+            });
+        });
+        
+        // ==================== 奖励系统测试 ====================
+        runner.describe('奖励系统配置测试', () => {
+            runner.it('应有7天的每日登录奖励', () => {
+                for (let i = 1; i <= 7; i++) {
+                    assert.ok(RewardConfig.DAILY_LOGIN[`DAY_${i}`]);
+                }
+            });
+            
+            runner.it('道具兑换价格应合理', () => {
+                const prices = RewardConfig.EXCHANGE_PRICES;
+                assert.greaterThan(prices[ItemType.FORCE_SWAP], prices[ItemType.QUANTUM_SHUFFLE]);
+            });
+            
+            runner.it('关卡积分奖励应递增', () => {
+                const points = RewardConfig.LEVEL_POINTS;
+                assert.lessThan(points.ONE_STAR, points.TWO_STAR);
+                assert.lessThan(points.TWO_STAR, points.THREE_STAR);
+            });
+        });
+        
+        // ==================== 皮肤系统测试 ====================
+        runner.describe('皮肤系统配置测试', () => {
+            runner.it('所有皮肤类型应有对应配置', () => {
+                for (const type of Object.values(SkinType)) {
+                    assert.ok(SkinConfig[type]);
+                }
+            });
+            
+            runner.it('每个皮肤应有完整的颜色配置', () => {
+                for (const [type, config] of Object.entries(SkinConfig)) {
+                    for (const blockType of Object.values(BlockType)) {
+                        assert.ok(config.colors[blockType]);
+                    }
+                }
+            });
+            
+            runner.it('默认皮肤应无解锁条件', () => {
+                assert.equal(SkinConfig[SkinType.DEFAULT].unlockLevel, 0);
+                assert.equal(SkinConfig[SkinType.DEFAULT].unlockStars, 0);
+            });
+        });
+        
+        // ==================== 游戏配置测试 ====================
+        runner.describe('游戏配置测试', () => {
+            runner.it('棋盘大小配置应合理', () => {
+                assert.lessThan(GameConfig.BOARD_SIZE.MOBILE, GameConfig.BOARD_SIZE.TABLET);
+                assert.lessThan(GameConfig.BOARD_SIZE.TABLET, GameConfig.BOARD_SIZE.DESKTOP);
+            });
+            
+            runner.it('星级阈值应合理', () => {
+                assert.greaterThan(GameConfig.STAR_THRESHOLDS.THREE_STAR, GameConfig.STAR_THRESHOLDS.TWO_STAR);
+            });
+        });
+        
+        // 运行并更新 UI
+        runner.run().then(result => {
+            document.getElementById('total').textContent = result.total;
+            document.getElementById('passed').textContent = result.passed;
+            document.getElementById('failed').textContent = result.failed;
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="赛博消消乐 - 暗黑赛博朋克风格消消乐游戏">
+    <meta name="theme-color" content="#0f1118">
+    <title>赛博消消乐 | Cyber Match 3</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect fill='%230f1118' width='32' height='32'/><path fill='%2300f0ff' d='M16 4l-2 8 6 2 2-6-6-4zm0 24l2-8-6-2-2 6 6 4zm8-8l-8 2-2-6 4-6 6 2zm-8 0l8-2 2 6-4 6-6-2z'/></svg>">
+    
+    <!-- 样式 -->
+    <link rel="stylesheet" href="css/style.css">
+    
+    <!-- 预加载字体 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+</head>
+<body>
+    <!-- 背景层 -->
+    <div id="background-layer">
+        <div class="cyber-grid"></div>
+        <canvas id="particle-canvas"></canvas>
+    </div>
+    
+    <!-- 主应用容器 -->
+    <div id="app">
+        <!-- 加载页面 -->
+        <div id="loading-screen">
+            <h1 class="loading-title"><span class="gradient-text">赛博消消乐</span></h1>
+            <div class="loading-bar-container">
+                <div class="loading-bar"></div>
+            </div>
+            <p class="loading-text">量子加载中...</p>
+        </div>
+        
+        <!-- 主菜单 -->
+        <div id="main-menu" class="hidden">
+            <h1 class="game-title"><span class="gradient-text">赛博消消乐</span></h1>
+            <div id="points-display" class="points-display">积分: 0</div>
+            <div class="menu-buttons">
+                <button id="btn-start" class="cyber-btn cyber-btn-primary">开始游戏</button>
+                <button id="btn-daily-reward" class="cyber-btn cyber-btn-reward">每日奖励</button>
+                <button id="btn-shop" class="cyber-btn cyber-btn-secondary">积分商店</button>
+                <button id="btn-skin" class="cyber-btn cyber-btn-secondary">皮肤更换</button>
+                <button id="btn-settings" class="cyber-btn cyber-btn-secondary">音效设置</button>
+            </div>
+        </div>
+        
+        <!-- 关卡选择 -->
+        <div id="level-select" class="hidden">
+            <h2 class="level-select-title">选择关卡</h2>
+            <div id="levels-grid" class="levels-grid"></div>
+            <button id="btn-back-menu" class="cyber-btn cyber-btn-secondary" style="margin-top: 24px;">返回主菜单</button>
+        </div>
+        
+        <!-- 游戏界面 -->
+        <div id="game-screen" class="hidden">
+            <!-- 顶部信息栏 -->
+            <div class="game-header">
+                <div class="header-left">
+                    <div class="stat-box">
+                        <div class="stat-label">分数</div>
+                        <div class="stat-value score" id="score-value">0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">步数</div>
+                        <div class="stat-value" id="moves-value">0</div>
+                    </div>
+                </div>
+                
+                <div class="target-box">
+                    <div class="target-header">
+                        <span id="target-text" class="target-text">目标</span>
+                        <span id="target-progress" class="target-progress">0/0</span>
+                    </div>
+                    <div class="target-bar-wrap">
+                        <div id="target-bar" class="target-bar">
+                            <div class="target-bar-shimmer"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="header-right">
+                    <button id="btn-pause" class="control-btn" title="暂停">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                        </svg>
+                    </button>
+                    <button id="btn-sound" class="control-btn" title="音效">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+                        </svg>
+                    </button>
+                    <button id="btn-home" class="control-btn" title="返回">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 棋盘与道具区域 -->
+            <div class="game-content">
+                <!-- 游戏棋盘 -->
+                <div class="game-board-container">
+                    <canvas id="game-canvas"></canvas>
+                    <canvas id="game-effects-canvas" class="game-effects-overlay"></canvas>
+                </div>
+                
+                <!-- 道具栏（侧面） -->
+                <div class="items-bar">
+                <button id="item-shuffle" class="item-btn" title="量子重排">
+                    <svg class="item-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>
+                    </svg>
+                    <span class="item-count">3</span>
+                </button>
+                <button id="item-hammer" class="item-btn" title="超导锤">
+                    <svg class="item-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M2 19.63l.99 1.42 4.55-3.17 3.01 1.27.49-2.4-4.93-2.07-4.11 4.95zm18.58-6.91l-1.41-1.41-2.12 2.12-1.42-1.42 2.12-2.12-1.41-1.41-2.12 2.12-5.65-5.65 2.12-2.12-1.41-1.42-2.12 2.12-1.41-1.41 2.12-2.12L6.41 0 0 6.41l1.41 1.41 2.12-2.12 1.41 1.42-2.12 2.12 1.41 1.41 2.12-2.12 5.65 5.65-2.12 2.12 1.41 1.41 2.12-2.12 1.42 1.42-2.12 2.12 1.41 1.41 5.18-5.17z"/>
+                    </svg>
+                    <span class="item-count">3</span>
+                </button>
+                <button id="item-swap" class="item-btn" title="强制交换">
+                    <svg class="item-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/>
+                    </svg>
+                    <span class="item-count">3</span>
+                </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 暂停弹窗 -->
+    <div id="pause-modal" class="modal-overlay">
+        <div class="modal">
+            <h2 class="modal-title">游戏暂停</h2>
+            <div class="modal-buttons" style="flex-direction: column; gap: 12px;">
+                <button id="btn-resume" class="cyber-btn cyber-btn-primary">继续游戏</button>
+                <button id="btn-restart" class="cyber-btn cyber-btn-secondary">重新开始</button>
+                <button id="btn-quit" class="cyber-btn cyber-btn-secondary">返回关卡</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 结果弹窗 -->
+    <div id="result-modal" class="modal-overlay">
+        <div class="modal">
+            <h2 class="modal-title">关卡完成！</h2>
+            <div class="modal-content">
+                <div class="result-stars"></div>
+                <div class="result-score">0</div>
+                <div class="result-label">最终分数</div>
+                <div class="result-points" style="display: none;"></div>
+                <div class="skin-unlock-info" style="display: none;"></div>
+            </div>
+            <div class="modal-buttons" style="flex-direction: column; gap: 12px;">
+                <button id="btn-next" class="cyber-btn cyber-btn-primary">下一关</button>
+                <button id="btn-retry" class="cyber-btn cyber-btn-secondary">重新挑战</button>
+                <button id="btn-result-home" class="cyber-btn cyber-btn-secondary">返回关卡</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 每日奖励弹窗 -->
+    <div id="daily-reward-modal" class="modal-overlay">
+        <div class="modal modal-large">
+            <h2 class="modal-title">每日登录奖励</h2>
+            <div class="daily-reward-content"></div>
+            <button class="modal-close-btn" onclick="uiManager.hideDailyRewardModal()">×</button>
+        </div>
+    </div>
+    
+    <!-- 积分商店弹窗 -->
+    <div id="shop-modal" class="modal-overlay">
+        <div class="modal modal-large">
+            <h2 class="modal-title">积分商店</h2>
+            <div class="shop-content"></div>
+            <button class="modal-close-btn" onclick="uiManager.hideShopModal()">×</button>
+        </div>
+    </div>
+    
+    <!-- 皮肤选择弹窗 -->
+    <div id="skin-modal" class="modal-overlay">
+        <div class="modal modal-large">
+            <h2 class="modal-title">皮肤更换</h2>
+            <div class="skin-content"></div>
+            <button class="modal-close-btn" onclick="uiManager.hideSkinModal()">×</button>
+        </div>
+    </div>
+    
+    <!-- 确认弹窗 -->
+    <div id="confirm-modal" class="modal-overlay">
+        <div class="modal">
+            <h2 class="modal-title" id="confirm-title">确认</h2>
+            <p class="modal-message" id="confirm-message"></p>
+            <div class="modal-buttons" style="gap: 12px;">
+                <button id="btn-confirm-cancel" class="cyber-btn cyber-btn-secondary">取消</button>
+                <button id="btn-confirm-ok" class="cyber-btn cyber-btn-primary">确定</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Toast 容器 -->
+    <div id="toast-container" class="toast-container"></div>
+    
+    <!-- JavaScript -->
+    <script src="js/constants.js"></script>
+    <script src="js/event-bus.js"></script>
+    <script src="js/levels.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/particles.js"></script>
+    <script src="js/board.js"></script>
+    <script src="js/game.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>

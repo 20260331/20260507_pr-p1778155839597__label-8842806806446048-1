@@ -39,6 +39,7 @@
             <div id="points-display" class="points-display">积分: 0</div>
             <div class="menu-buttons">
                 <button id="btn-start" class="cyber-btn cyber-btn-primary">开始游戏</button>
+                <button id="btn-timed-challenge" class="cyber-btn cyber-btn-challenge">限时挑战</button>
                 <button id="btn-daily-reward" class="cyber-btn cyber-btn-reward">每日奖励</button>
                 <button id="btn-shop" class="cyber-btn cyber-btn-secondary">积分商店</button>
                 <button id="btn-skin" class="cyber-btn cyber-btn-secondary">皮肤更换</button>
@@ -66,9 +67,13 @@
                         <div class="stat-label">步数</div>
                         <div class="stat-value" id="moves-value">0</div>
                     </div>
+                    <div class="stat-box timer-display-container" style="display: none;">
+                        <div class="stat-label">时间</div>
+                        <div class="stat-value timer-display" id="timer-display">01:00</div>
+                    </div>
                 </div>
                 
-                <div class="target-box">
+                <div class="target-box" id="target-box">
                     <div class="target-header">
                         <span id="target-text" class="target-text">目标</span>
                         <span id="target-progress" class="target-progress">0/0</span>
@@ -202,12 +207,25 @@
         </div>
     </div>
     
+    <!-- 限时挑战排名弹窗 -->
+    <div id="ranking-modal" class="modal-overlay">
+        <div class="modal modal-large">
+            <h2 class="modal-title">限时挑战 — 得分排名</h2>
+            <div class="ranking-content"></div>
+            <div class="modal-buttons" style="flex-direction: column; gap: 12px; margin-top: 16px;">
+                <button id="btn-ranking-retry" class="cyber-btn cyber-btn-primary">再来一局</button>
+                <button id="btn-ranking-home" class="cyber-btn cyber-btn-secondary">返回主菜单</button>
+            </div>
+        </div>
+    </div>
+    
     <!-- Toast 容器 -->
     <div id="toast-container" class="toast-container"></div>
     
     <!-- JavaScript -->
     <script src="js/constants.js"></script>
     <script src="js/event-bus.js"></script>
+    <script src="js/timer.js"></script>
     <script src="js/levels.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/particles.js"></script>

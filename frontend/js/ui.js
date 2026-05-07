@@ -28,6 +28,12 @@ class UIManager {
             targetProgress: document.getElementById('target-progress'),
             pointsDisplay: document.getElementById('points-display'),
             
+            // 限时挑战倒计时显示
+            timerDisplay: document.getElementById('timer-display'),
+
+            // 关卡目标区域（限时模式下隐藏）
+            targetBox: document.getElementById('target-box'),
+            
             // 关卡网格
             levelsGrid: document.getElementById('levels-grid'),
             
@@ -46,6 +52,7 @@ class UIManager {
             dailyRewardModal: document.getElementById('daily-reward-modal'),
             shopModal: document.getElementById('shop-modal'),
             skinModal: document.getElementById('skin-modal'),
+            rankingModal: document.getElementById('ranking-modal'),
             
             // Toast容器
             toastContainer: document.getElementById('toast-container')
@@ -60,8 +67,34 @@ class UIManager {
         eventBus.on(GameEvents.ITEM_UPDATE, (items) => {
             this.updateItemUI({ items });
         });
-        
-        // SKIN_CHANGE toast 由 showSkinModal 调用者显示，此处不重复
+
+        /**
+         * 监听计时器 TICK 事件，更新倒计时显示
+         * payload: { remaining: number }
+         */
+        eventBus.on(TimerEvents.TICK, (data) => {
+            this.updateTimerDisplay(data.remaining);
+        });
+
+        /**
+         * 监听计时器 WARNING 事件，倒计时 ≤10 秒时高亮警告
+         * payload: { remaining: number }
+         */
+        eventBus.on(TimerEvents.WARNING, (data) => {
+            if (this.elements.timerDisplay) {
+                this.elements.timerDisplay.classList.add('timer-warning');
+            }
+        });
+
+        /**
+         * 监听限时挑战结束事件，显示得分排名弹窗
+         * payload: { score, rank, isNewBest, ranking }
+         */
+        eventBus.on(GameEvents.CHALLENGE_END, (data) => {
+            setTimeout(() => {
+                this.showRankingModal(data);
+            }, 500);
+        });
     }
     
     // 绑定事件
@@ -93,6 +126,12 @@ class UIManager {
         document.getElementById('btn-skin')?.addEventListener('click', () => {
             audioManager.playClick();
             this.showSkinModal();
+        });
+        
+        // 限时挑战按钮
+        document.getElementById('btn-timed-challenge')?.addEventListener('click', () => {
+            audioManager.playClick();
+            this.startTimedChallenge();
         });
         
         // 返回主菜单按钮
@@ -149,6 +188,10 @@ class UIManager {
             audioManager.playClick();
             this.hidePauseModal();
             audioManager.stopBGM();
+            if (gameEngine.gameMode === GameMode.TIMED_CHALLENGE) {
+                challengeTimer.stop();
+                gameEngine.gameMode = GameMode.CLASSIC;
+            }
             this.showLevelSelect();
         });
         
@@ -156,7 +199,11 @@ class UIManager {
         document.getElementById('btn-retry')?.addEventListener('click', () => {
             audioManager.playClick();
             this.hideResultModal();
-            gameEngine.restartLevel();
+            if (gameEngine.gameMode === GameMode.TIMED_CHALLENGE) {
+                this.startTimedChallenge();
+            } else {
+                gameEngine.restartLevel();
+            }
         });
         
         document.getElementById('btn-next')?.addEventListener('click', () => {
@@ -174,6 +221,20 @@ class UIManager {
             audioManager.playClick();
             this.hideResultModal();
             this.showLevelSelect();
+        });
+
+        // 排名弹窗按钮
+        document.getElementById('btn-ranking-retry')?.addEventListener('click', () => {
+            audioManager.playClick();
+            this.hideRankingModal();
+            this.startTimedChallenge();
+        });
+        
+        document.getElementById('btn-ranking-home')?.addEventListener('click', () => {
+            audioManager.playClick();
+            this.hideRankingModal();
+            gameEngine.gameMode = GameMode.CLASSIC;
+            this.showMainMenu();
         });
     }
     
@@ -237,6 +298,17 @@ class UIManager {
         }
         this._obstacleTotal = 0;
         this._obstacleLevel = null;
+        // 重置顶栏：隐藏限时挑战倒计时容器，恢复目标区域和步数
+        const timerBox = this.elements.timerDisplay?.parentElement;
+        if (timerBox) timerBox.style.display = 'none';
+        if (this.elements.timerDisplay) {
+            this.elements.timerDisplay.classList.remove('timer-warning');
+        }
+        const movesBox = this.elements.movesValue?.parentElement;
+        if (movesBox) movesBox.style.display = '';
+        if (this.elements.targetBox) {
+            this.elements.targetBox.style.display = '';
+        }
     }
     
     // 隐藏所有屏幕
@@ -317,8 +389,28 @@ class UIManager {
             this.elements.scoreValue.textContent = game.score.toLocaleString();
         }
         
-        if (this.elements.movesValue) {
-            this.elements.movesValue.textContent = game.movesLeft;
+        if (game.gameMode === GameMode.TIMED_CHALLENGE) {
+            const movesBox = this.elements.movesValue?.parentElement;
+            if (movesBox) movesBox.style.display = 'none';
+            const timerBox = this.elements.timerDisplay?.parentElement;
+            if (timerBox) timerBox.style.display = '';
+            if (this.elements.timerDisplay) {
+                this.elements.timerDisplay.textContent = challengeTimer.formatTime();
+            }
+            if (this.elements.targetBox) {
+                this.elements.targetBox.style.display = 'none';
+            }
+        } else {
+            const movesBox = this.elements.movesValue?.parentElement;
+            if (movesBox) movesBox.style.display = '';
+            const timerBox = this.elements.timerDisplay?.parentElement;
+            if (timerBox) timerBox.style.display = 'none';
+            if (this.elements.movesValue) {
+                this.elements.movesValue.textContent = game.movesLeft;
+            }
+            if (this.elements.targetBox) {
+                this.elements.targetBox.style.display = '';
+            }
         }
         
         this.updateTargetUI(game);
@@ -576,6 +668,10 @@ class UIManager {
         });
         if (ok) {
             audioManager.stopBGM();
+            if (gameEngine.gameMode === GameMode.TIMED_CHALLENGE) {
+                challengeTimer.stop();
+                gameEngine.gameMode = GameMode.CLASSIC;
+            }
             this.showLevelSelect();
         }
     }
@@ -799,6 +895,103 @@ class UIManager {
                 this.showDailyRewardModal();
             }, 500);
         }
+    }
+
+    /**
+     * 更新倒计时显示
+     *
+     * 由 TimerEvents.TICK 事件触发，将剩余秒数格式化为 mm:ss 显示；
+     * 剩余 ≤10 秒时添加 timer-warning 样式类实现红色闪烁效果。
+     *
+     * @param {number} remaining - 剩余秒数
+     * @returns {void}
+     */
+    updateTimerDisplay(remaining) {
+        if (!this.elements.timerDisplay) return;
+        this.elements.timerDisplay.textContent = challengeTimer.formatTime(remaining);
+        if (remaining <= TimedChallengeConfig.WARNING_THRESHOLD) {
+            this.elements.timerDisplay.classList.add('timer-warning');
+        } else {
+            this.elements.timerDisplay.classList.remove('timer-warning');
+        }
+    }
+
+    /**
+     * 启动限时挑战
+     *
+     * 切换到游戏界面并调用 gameEngine.startTimedChallenge()。
+     * 重置计时器显示的警告样式。
+     *
+     * @returns {void}
+     */
+    startTimedChallenge() {
+        this.showGameScreen();
+        if (this.elements.timerDisplay) {
+            this.elements.timerDisplay.classList.remove('timer-warning');
+        }
+        gameEngine.startTimedChallenge();
+    }
+
+    /**
+     * 显示限时挑战得分排名弹窗
+     *
+     * 渲染本局得分、排名、是否刷新最佳纪录，
+     * 以及历史排名列表（前 10 名）。
+     * 提供"再来一局"和"返回主菜单"按钮。
+     *
+     * @param {{ score: number, rank: number, isNewBest: boolean, ranking: Array }} data - 挑战结束数据
+     * @returns {void}
+     */
+    showRankingModal(data) {
+        const modal = this.elements.rankingModal;
+        if (!modal) return;
+
+        const content = modal.querySelector('.ranking-content');
+        if (!content) return;
+
+        const { score, rank, isNewBest, ranking } = data;
+
+        let html = '';
+
+        html += `<div class="ranking-header">`;
+        html += `<div class="ranking-final-score">${score.toLocaleString()}</div>`;
+        html += `<div class="ranking-score-label">最终得分</div>`;
+        if (isNewBest) {
+            html += `<div class="ranking-new-best">新纪录！</div>`;
+        }
+        html += `<div class="ranking-current-rank">第 ${rank} 名</div>`;
+        html += `</div>`;
+
+        html += `<div class="ranking-list">`;
+        html += `<div class="ranking-list-title">历史排名</div>`;
+        if (ranking.length === 0) {
+            html += `<div class="ranking-empty">暂无记录</div>`;
+        } else {
+            ranking.forEach((record, index) => {
+                const isCurrent = record.score === score && index === rank - 1;
+                html += `
+                    <div class="ranking-item ${isCurrent ? 'current' : ''} ${index === 0 ? 'first' : ''}">
+                        <span class="ranking-item-rank">#${index + 1}</span>
+                        <span class="ranking-item-score">${record.score.toLocaleString()}</span>
+                        <span class="ranking-item-date">${record.date}</span>
+                    </div>
+                `;
+            });
+        }
+        html += `</div>`;
+
+        content.innerHTML = html;
+
+        modal.classList.add('active');
+    }
+
+    /**
+     * 隐藏得分排名弹窗
+     *
+     * @returns {void}
+     */
+    hideRankingModal() {
+        this.elements.rankingModal?.classList.remove('active');
     }
 }
 

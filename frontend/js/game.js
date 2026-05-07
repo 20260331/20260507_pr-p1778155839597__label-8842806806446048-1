@@ -15,6 +15,9 @@ class GameEngine {
         this.movesLeft = 0;
         this.combo = 0;
         this.targetProgress = {};
+
+        /** @type {string} 当前游戏模式：GameMode.CLASSIC 或 GameMode.TIMED_CHALLENGE */
+        this.gameMode = GameMode.CLASSIC;
         
         // 道具数量（动态管理，不再固定每关3个）
         this.items = {
@@ -422,13 +425,91 @@ class GameEngine {
     
     // 重新开始当前关卡
     restartLevel() {
-        this.startLevel(this.currentLevel);
+        if (this.gameMode === GameMode.TIMED_CHALLENGE) {
+            this.startTimedChallenge();
+        } else {
+            this.startLevel(this.currentLevel);
+        }
+    }
+
+    /**
+     * 启动限时挑战模式
+     *
+     * 初始化 8×8 无障碍棋盘，不限步数，60 秒倒计时。
+     * 倒计时结束后自动触发 challengeEnd() 保存排名并显示结果。
+     * 整个计时流程由 ChallengeTimer 实例通过事件总线驱动，
+     * GameEngine 仅在 TIME_UP 事件回调中处理游戏结束逻辑。
+     *
+     * @param {number} [duration=60] - 倒计时秒数，默认取 TimedChallengeConfig.DURATION
+     * @returns {void}
+     */
+    startTimedChallenge(duration = TimedChallengeConfig.DURATION) {
+        this.gameMode = GameMode.TIMED_CHALLENGE;
+        this.currentLevel = -1;
+        this.score = 0;
+        this.movesLeft = Infinity;
+        this.combo = 0;
+        this.activeItem = null;
+        this.forceSwapFirst = null;
+        this.targetProgress = {};
+
+        const gridSize = this.getGridSizeForScreen(TimedChallengeConfig.GRID_SIZE);
+        this.adjustBoardSize(gridSize);
+        boardManager.init(gridSize, { obstacles: [] });
+
+        const canvasSize = boardManager.getCanvasSize();
+        this.canvas.width = canvasSize;
+        this.canvas.height = canvasSize;
+
+        const effectsCanvas = document.getElementById('game-effects-canvas');
+        if (effectsCanvas) {
+            effectsCanvas.width = canvasSize;
+            effectsCanvas.height = canvasSize;
+            particleSystem.setGameOverlay(effectsCanvas);
+        }
+
+        uiManager.updateGameUI(this);
+
+        this.status = GameStatus.PLAYING;
+        audioManager.resume();
+        audioManager.startBGM();
+
+        challengeTimer.start(duration);
+        eventBus.emit(GameEvents.CHALLENGE_START, { duration });
+
+        this.render();
+    }
+
+    /**
+     * 限时挑战结束处理
+     *
+     * 停止计时器，将最终分数写入排名（ChallengeRanking），
+     * 并通过事件总线通知 UI 显示排名弹窗。
+     *
+     * @returns {void}
+     */
+    challengeEnd() {
+        this.status = GameStatus.GAME_OVER;
+        challengeTimer.stop();
+        audioManager.playFail();
+        audioManager.stopBGM();
+
+        const result = challengeRanking.record(this.score);
+        eventBus.emit(GameEvents.CHALLENGE_END, {
+            score: this.score,
+            rank: result.rank,
+            isNewBest: result.isNewBest,
+            ranking: challengeRanking.getRanking()
+        });
     }
     
     // 暂停游戏
     pauseGame() {
         if (this.status === GameStatus.PLAYING) {
             this.status = GameStatus.PAUSED;
+            if (this.gameMode === GameMode.TIMED_CHALLENGE) {
+                challengeTimer.pause();
+            }
             uiManager.showPauseModal();
         }
     }
@@ -437,6 +518,9 @@ class GameEngine {
     resumeGame() {
         if (this.status === GameStatus.PAUSED) {
             this.status = GameStatus.PLAYING;
+            if (this.gameMode === GameMode.TIMED_CHALLENGE) {
+                challengeTimer.resume();
+            }
             uiManager.hidePauseModal();
         }
     }
@@ -589,7 +673,9 @@ class GameEngine {
             // 触发组合特效
             const affected = await boardManager.triggerCombinedSpecial(block1, block2);
             if (affected.length > 0) {
-                this.movesLeft--;
+                if (this.gameMode !== GameMode.TIMED_CHALLENGE) {
+                    this.movesLeft--;
+                }
                 await this.processMatches([{ blocks: affected, direction: 'special' }]);
                 if (this.status === GameStatus.GAME_OVER) return;
                 this.spreadVinesAfterMove();
@@ -604,7 +690,9 @@ class GameEngine {
         const matches = boardManager.findMatches();
         
         if (matches.length > 0) {
-            this.movesLeft--;
+            if (this.gameMode !== GameMode.TIMED_CHALLENGE) {
+                this.movesLeft--;
+            }
             await this.processMatches(matches);
             if (this.status === GameStatus.GAME_OVER) return;
             this.spreadVinesAfterMove();
@@ -702,9 +790,14 @@ class GameEngine {
             
             // 检查是否有可行移动
             if (!boardManager.hasPossibleMoves()) {
-                uiManager.showToast('没有可行移动，游戏结束！', 'error');
-                await boardManager.wait(500);
-                this.levelFailed();
+                if (this.gameMode === GameMode.TIMED_CHALLENGE) {
+                    boardManager.shuffleBoard();
+                    uiManager.showToast('没有可行移动，已重排！', 'info');
+                } else {
+                    uiManager.showToast('没有可行移动，游戏结束！', 'error');
+                    await boardManager.wait(500);
+                    this.levelFailed();
+                }
             }
         }
     }
@@ -794,7 +887,7 @@ class GameEngine {
         
         if (targetReached) {
             this.levelComplete();
-        } else if (this.movesLeft <= 0) {
+        } else if (this.gameMode !== GameMode.TIMED_CHALLENGE && this.movesLeft <= 0) {
             this.levelFailed();
         }
     }
@@ -1088,3 +1181,15 @@ class GameEngine {
 
 // 创建全局游戏引擎实例
 const gameEngine = new GameEngine();
+
+/**
+ * 监听限时挑战计时器 TIME_UP 事件
+ *
+ * 当倒计时归零时，调用 challengeEnd() 结束挑战，
+ * 保存分数到排名并通知 UI 显示排名弹窗。
+ */
+eventBus.on(TimerEvents.TIME_UP, () => {
+    if (gameEngine.gameMode === GameMode.TIMED_CHALLENGE && gameEngine.status === GameStatus.PLAYING) {
+        gameEngine.challengeEnd();
+    }
+});

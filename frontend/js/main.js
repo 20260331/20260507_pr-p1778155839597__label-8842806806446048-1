@@ -71,18 +71,41 @@ window.addEventListener('resize', () => {
     }
     
     // 如果正在游戏中，更新棋盘大小
-    if (gameEngine.status === GameStatus.PLAYING) {
-        const levelData = getLevelData(gameEngine.currentLevel);
-        if (levelData) {
-            const gridSize = gameEngine.getGridSizeForScreen(levelData.gridSize);
+    if (gameEngine.status === GameStatus.PLAYING || gameEngine.status === GameStatus.PAUSED) {
+        if (gameEngine.gameMode === GameMode.TIMED_CHALLENGE) {
+            const gridSize = gameEngine.getGridSizeForScreen(TimedChallengeConfig.GRID_SIZE);
             gameEngine.adjustBoardSize(gridSize);
             boardManager.updateAllPositions();
-            
+
             const canvasSize = boardManager.getCanvasSize();
             const gameCanvas = document.getElementById('game-canvas');
             if (gameCanvas) {
                 gameCanvas.width = canvasSize;
                 gameCanvas.height = canvasSize;
+            }
+            const effectsCanvas = document.getElementById('game-effects-canvas');
+            if (effectsCanvas) {
+                effectsCanvas.width = canvasSize;
+                effectsCanvas.height = canvasSize;
+            }
+        } else {
+            const levelData = getLevelData(gameEngine.currentLevel);
+            if (levelData) {
+                const gridSize = gameEngine.getGridSizeForScreen(levelData.gridSize);
+                gameEngine.adjustBoardSize(gridSize);
+                boardManager.updateAllPositions();
+
+                const canvasSize = boardManager.getCanvasSize();
+                const gameCanvas = document.getElementById('game-canvas');
+                if (gameCanvas) {
+                    gameCanvas.width = canvasSize;
+                    gameCanvas.height = canvasSize;
+                }
+                const effectsCanvas = document.getElementById('game-effects-canvas');
+                if (effectsCanvas) {
+                    effectsCanvas.width = canvasSize;
+                    effectsCanvas.height = canvasSize;
+                }
             }
         }
     }

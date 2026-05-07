@@ -70,6 +70,26 @@ const GameStatus = {
     LEVEL_COMPLETE: 'level_complete'
 };
 
+// 游戏模式
+const GameMode = {
+    /** 普通关卡模式（限步数） */
+    CLASSIC: 'classic',
+    /** 限时挑战模式（60 秒倒计时） */
+    TIMED_CHALLENGE: 'timed_challenge'
+};
+
+// 限时挑战配置
+const TimedChallengeConfig = {
+    /** 倒计时总时长（秒） */
+    DURATION: 60,
+    /** 棋盘大小 */
+    GRID_SIZE: 8,
+    /** 排名榜最大记录条数 */
+    MAX_RANKING_RECORDS: 10,
+    /** 警告阈值（剩余秒数 ≤ 此值时触发警告） */
+    WARNING_THRESHOLD: 10
+};
+
 // 游戏配置
 const GameConfig = {
     // 棋盘大小配置
@@ -252,6 +272,8 @@ if (typeof module !== 'undefined' && module.exports) {
         ItemType,
         TargetType,
         GameStatus,
+        GameMode,
+        TimedChallengeConfig,
         GameConfig,
         SoundEffects,
         SkinType,

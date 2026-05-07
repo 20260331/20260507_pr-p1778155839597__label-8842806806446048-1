@@ -132,7 +132,12 @@ const GameEvents = {
     
     // 奖励事件
     DAILY_REWARD_CLAIM: 'reward:daily',
-    POINTS_EXCHANGE: 'reward:exchange'
+    POINTS_EXCHANGE: 'reward:exchange',
+
+    // 限时挑战事件
+    CHALLENGE_START: 'challenge:start',
+    CHALLENGE_END: 'challenge:end',
+    CHALLENGE_RANKING_UPDATE: 'challenge:ranking_update'
 };
 
 // 创建全局事件总线实例
